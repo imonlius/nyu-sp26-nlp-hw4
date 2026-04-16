@@ -1,5 +1,5 @@
 import datasets
-from datasets import load_dataset
+from datasets import load_dataset, concatenate_datasets
 from transformers import AutoTokenizer
 from torch.utils.data import DataLoader
 from transformers import AutoModelForSequenceClassification
@@ -37,17 +37,20 @@ def do_train(args, model, train_dataloader, save_dir="./out"):
     model.train()
     progress_bar = tqdm(range(num_training_steps))
 
-    ################################
-    ##### YOUR CODE BEGINGS HERE ###
-
-    # Implement the training loop --- make sure to use the optimizer and lr_sceduler (learning rate scheduler)
-    # Remember that pytorch uses gradient accumumlation so you need to use zero_grad (https://pytorch.org/tutorials/recipes/recipes/zeroing_out_gradients.html)
-    # You can use progress_bar.update(1) to see the progress during training
-    # You can refer to the pytorch tutorial covered in class for reference
-
-    raise NotImplementedError
-
-    ##### YOUR CODE ENDS HERE ######
+    for epoch in range(num_epochs):
+        for batch in train_dataloader:
+            batch = {k: v.to(device) for k, v in batch.items()}
+            outputs = model(**batch)
+            logits = outputs.logits
+            #loss = torch.nn.CrossEntropyLoss()(logits, batch["labels"])
+            
+            outputs.loss.backward()
+            optimizer.step()
+            optimizer.zero_grad()
+            lr_scheduler.step()
+            
+            progress_bar.update(1)
+            
 
     print("Training completed...")
     print("Saving Model....")
@@ -92,10 +95,17 @@ def create_augmented_dataloader(args, dataset):
     # Here, 'dataset' is the original dataset. You should return a dataloader called 'train_dataloader' -- this
     # dataloader will be for the original training split augmented with 5k random transformed examples from the training set.
     # You may find it helpful to see how the dataloader was created at other place in this code.
+    small_dataset = dataset["train"].shuffle(seed=42).select(range(5000))
+    small_transformed_dataset = small_dataset.map(custom_transform, load_from_cache_file=False)
+    
+    merged_dataset = concatenate_datasets([small_transformed_dataset, dataset["train"]])
+    merged_dataset = merged_dataset.map(tokenize_function, batched=True, load_from_cache_file=False)
+    merged_dataset = merged_dataset.remove_columns(["text"])
+    merged_dataset = merged_dataset.rename_column("label", "labels")
+    merged_dataset.set_format("torch")
+    
 
-    raise NotImplementedError
-
-    ##### YOUR CODE ENDS HERE ######
+    train_dataloader = DataLoader(merged_dataset, shuffle=True, batch_size=args.batch_size)
 
     return train_dataloader
 
@@ -144,7 +154,7 @@ if __name__ == "__main__":
                         help="print a few transformed examples for debugging")
     parser.add_argument("--learning_rate", type=float, default=5e-5)
     parser.add_argument("--num_epochs", type=int, default=3)
-    parser.add_argument("--batch_size", type=int, default=8)
+    parser.add_argument("--batch_size", type=int, default=16)
 
     args = parser.parse_args()
 

@@ -11,7 +11,14 @@ DEVICE = torch.device('cuda') if torch.cuda.is_available() else torch.device('cp
 
 def setup_wandb(args):
     # Implement this if you wish to use wandb in your experiments
-    pass
+    if args.use_wandb:
+        wandb.init(
+            project="finetune-t5",
+            name=args.experiment_name,
+            config=vars(args),
+            reinit=True,
+            mode="offline"
+        )
 
 def initialize_model(args):
     '''
@@ -20,7 +27,10 @@ def initialize_model(args):
     or training a T5 model initialized with the 'google-t5/t5-small' config
     from scratch.
     '''
-    pass
+    if args.finetune:
+        return T5ForConditionalGeneration.from_pretrained("t5-small")
+    else:
+        raise NotImplementedError
 
 def mkdir(dirpath):
     if not os.path.exists(dirpath):
@@ -30,13 +40,33 @@ def mkdir(dirpath):
             pass
 
 def save_model(checkpoint_dir, model, best):
-    # Save model checkpoint to be able to load the model later
-    pass
+    os.makedirs(checkpoint_dir, exist_ok=True)
 
+    subdir = "bestest" if best else "notbestest"
+    path = os.path.join(checkpoint_dir, subdir)
+
+    os.makedirs(path, exist_ok=True)
+
+    model.save_pretrained(path)
+    
 def load_model_from_checkpoint(args, best):
-    # Load model from a checkpoint
-    pass
+    subdir = "bestest" if best else "notbestest"
+    path = os.path.join(args.checkpoint_dir, subdir)
 
+    if not os.path.exists(path):
+        raise FileNotFoundError("checkpoint not found")
+
+    required = ["config.json"]
+    missing = [f for f in required if not os.path.exists(os.path.join(path, f))]
+    if missing:
+        raise RuntimeError(
+            f"checkpoint at {path} is missing {missing}"
+        )
+
+    return T5ForConditionalGeneration.from_pretrained(
+        path,
+        local_files_only=True
+    )
 def initialize_optimizer_and_scheduler(args, model, epoch_length):
     optimizer = initialize_optimizer(args, model)
     scheduler = initialize_scheduler(args, optimizer, epoch_length)
