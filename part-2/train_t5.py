@@ -67,13 +67,13 @@ def train(args, model, train_loader, dev_loader, optimizer, scheduler):
     model_sql_path = os.path.join(f'results/t5_{model_type}_{args.experiment_name}_dev.sql')
     model_record_path = os.path.join(f'records/t5_{model_type}_{args.experiment_name}_dev.pkl')
     for epoch in range(args.max_n_epochs):
-        if epoch > 10:
-            tr_loss = train_epoch_mrt(args, model, train_loader, optimizer, scheduler)
-        else:
-            tr_loss = train_epoch_mle(args, model, train_loader, optimizer, scheduler)
+        # if epoch % 5 == 2:
+        #     tr_loss = train_epoch_mrt(args, model, train_loader, optimizer, scheduler)
+        # else:
+        tr_loss = train_epoch_mle(args, model, train_loader, optimizer, scheduler)
         print(f"Epoch {epoch}: Average train loss was {tr_loss}")
 
-        if epoch % 5 == 0:
+        if epoch % 10 == 5:
             eval_loss, sql_em, record_em, record_f1, error_rate = eval_epoch(args, model, dev_loader,
                                                                              gt_sql_path, model_sql_path,
                                                                              gt_record_path, model_record_path)
@@ -160,7 +160,7 @@ def train_epoch_mrt(args, model, train_loader, optimizer, scheduler, K=5, lambda
 
         return 2 * prec * rec / (prec + rec + 1e-8)
 
-    for encoder_input, encoder_mask, decoder_input, decoder_targets, gt_records in tqdm(train_loader):
+    for uhi, (encoder_input, encoder_mask, decoder_input, decoder_targets, gt_records) in enumerate(tqdm(train_loader)):
 
         encoder_input = encoder_input.to(DEVICE)
         encoder_mask = encoder_mask.to(DEVICE)
@@ -254,6 +254,9 @@ def train_epoch_mrt(args, model, train_loader, optimizer, scheduler, K=5, lambda
             num_tokens = (decoder_targets != -100).sum().item()
             total_loss += loss.item() * num_tokens
             total_tokens += num_tokens
+
+        if uhi == 20:
+            break
 
     return total_loss / total_tokens
 
